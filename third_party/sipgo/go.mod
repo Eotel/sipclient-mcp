@@ -3,7 +3,7 @@ module github.com/emiago/sipgo
 go 1.26
 
 require (
-	github.com/gobwas/ws v1.5.0
+	github.com/gobwas/ws v1.6.0
 	github.com/google/uuid v1.6.0
 	github.com/icholy/digest v1.2.1
 	github.com/rs/zerolog v1.33.0
