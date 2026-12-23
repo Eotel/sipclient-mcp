@@ -182,6 +182,7 @@ whole file). It holds everything an agent must not be able to change:
 - `auth`: paths to the bearer and admin token files, and `allowed_origins`, the
   browser origins `/mcp` serves. A request whose `Origin` header is not listed gets
   403; the default list is empty, and requests without the header are unaffected.
+  `config_set` cannot change the list; set it in the state file and restart.
 - `destinations`: ordered allow and deny regular expressions, matched against the
   normalised destination at dial time; the matched rule is named in a denial.
 - `limits`: concurrent calls (per session and in total, checked in that order),
