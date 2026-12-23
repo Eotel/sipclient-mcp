@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is
 pre-1.0: minor versions may change behavior and configuration.
 
+## [Unreleased]
+
+### Fixed
+
+- Outbound SIP over TLS now presents the certificate configured in
+  `tls.client_cert` and `tls.client_key`. The daemon checked the pair at load but
+  always presented its own self-signed certificate, so a peer that requires a
+  specific client certificate refused it.
+
 ## [0.1.2] - 2026-12-06
 
 Security and dependency release. The daemon's SIP behavior and its MCP tool

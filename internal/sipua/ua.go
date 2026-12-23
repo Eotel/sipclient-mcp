@@ -185,13 +185,16 @@ type Config struct {
 
 	// TLSRootCAs and TLSInsecureSkipVerify are the RESOLVED trust material for
 	// the "tls" transport's outbound dialer (Phase 4 M7b, §7.1). They carry
-	// only *x509.CertPool/bool — internal/sipua must never learn policy.TLS's
+	// only crypto types and a bool — internal/sipua must never learn policy.TLS's
 	// shape (Part 1.1 forbids the sipua -> policy edge). TLSRootCAs nil means
 	// "use the host roots"; a non-nil pool (resolved from policy tls.ca_bundle
 	// by the composition root) REPLACES the host roots, it does not add to
 	// them. TLSInsecureSkipVerify mirrors policy tls.insecure_skip_verify.
-	// Both are read only by newTLSConfigs and are no-ops for udp/tcp.
+	// TLSClientCert is the certificate the dialer presents to a peer that
+	// requests one; nil presents the UA's own self-signed certificate.
+	// All three are read only by newTLSConfigs and are no-ops for udp/tcp.
 	TLSRootCAs            *x509.CertPool
+	TLSClientCert         *tls.Certificate
 	TLSInsecureSkipVerify bool
 
 	// CallLimit is the live concurrent-call limit of this UA's session,
@@ -792,7 +795,7 @@ func newUAStream(ctx context.Context, cfg Config, listener net.Listener, viaAddr
 		inboundTCPEvictIdle(cfg.InboundRingTimeout))
 
 	if cfg.Transport == "tls" {
-		serverTLSCfg, clientTLSCfg, err := newTLSConfigs(boundIP, cfg.TLSRootCAs, cfg.TLSInsecureSkipVerify, cfg.Logger)
+		serverTLSCfg, clientTLSCfg, err := newTLSConfigs(boundIP, cfg.TLSRootCAs, cfg.TLSClientCert, cfg.TLSInsecureSkipVerify, cfg.Logger)
 		if err != nil {
 			return nil, fmt.Errorf("newTLSConfigs: %w", err)
 		}

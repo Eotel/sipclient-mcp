@@ -17,6 +17,7 @@ package peer
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"sync"
 	"time"
@@ -316,6 +317,9 @@ type Config struct {
 	// C1 acceptance matrix — matching, unrelated-CA, SAN-mismatch, expired,
 	// not-yet-valid.
 	TLSCert *tls.Certificate
+	// TLSClientCAs, when set, makes the TLS listener require a client
+	// certificate issued by one of these CAs (mutual TLS).
+	TLSClientCAs *x509.CertPool
 }
 
 // SetBehaviour installs b as the peer's call-side behaviour for subsequent

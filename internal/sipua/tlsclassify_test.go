@@ -408,7 +408,7 @@ func TestInboundTLSToConfiguredUAEmitsNoFingerprintWarnOrTLSFailure(t *testing.T
 // silently suppress the WARN either way).
 func TestServerTLSConfigCarriesNoVerificationHooksOrTrustAnchor(t *testing.T) {
 	pool := x509.NewCertPool()
-	server, client, err := newTLSConfigs(net.ParseIP("127.0.0.1"), pool, true, testLogger())
+	server, client, err := newTLSConfigs(net.ParseIP("127.0.0.1"), pool, nil, true, testLogger())
 	if err != nil {
 		t.Fatalf("newTLSConfigs: %v", err)
 	}

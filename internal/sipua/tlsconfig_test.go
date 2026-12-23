@@ -9,7 +9,7 @@ import (
 
 func TestNewTLSConfigs(t *testing.T) {
 	pool := x509.NewCertPool()
-	server, client, err := newTLSConfigs(net.ParseIP("127.0.0.1"), pool, true, nil)
+	server, client, err := newTLSConfigs(net.ParseIP("127.0.0.1"), pool, nil, true, nil)
 	if err != nil {
 		t.Fatalf("newTLSConfigs: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestNewTLSConfigs(t *testing.T) {
 	}
 
 	// Second call, the default posture: nil pool, verification on.
-	_, client2, err := newTLSConfigs(net.ParseIP("127.0.0.1"), nil, false, nil)
+	_, client2, err := newTLSConfigs(net.ParseIP("127.0.0.1"), nil, nil, false, nil)
 	if err != nil {
 		t.Fatalf("newTLSConfigs: %v", err)
 	}
