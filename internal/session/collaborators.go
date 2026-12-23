@@ -859,9 +859,9 @@ type UserAgent interface {
 	// record or an active play returns precondition_failed.
 	RecordStart(ctx context.Context, dialogID, callHandle, name string) (resolvedName string, err error)
 	// RecordStop finalises the active recording and returns its ArtifactInfo and
-	// duration_ms (§10.9). name "" finalises the active recording. When audio is
-	// missing from the finalised artifact it returns info and durationMs for what
-	// was kept, together with an error; info.Name is "" for every other error.
+	// duration_ms (§10.9). name "" finalises the active recording. When writing or
+	// finalising the WAV failed, it returns info and durationMs for what was kept,
+	// together with an error; info.Name is "" for every other error.
 	RecordStop(ctx context.Context, dialogID, callHandle, name string) (info ArtifactInfo, durationMs int64, err error)
 
 	// MediaPlanView returns §10.7 plan state for a dialog, or ok=false when no

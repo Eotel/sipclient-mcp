@@ -52,8 +52,11 @@ func TestRecordStopReportsAFailedFrameWrite(t *testing.T) {
 	info, dur, err := u.RecordStop(ctx, "d1", testCallHandle, "")
 
 	var ae *apierr.Error
-	if !errors.As(err, &ae) || !strings.Contains(ae.Message, "incomplete") {
-		t.Fatalf("RecordStop err=%v want an error saying the recording is incomplete", err)
+	if !errors.As(err, &ae) || ae.Code != apierr.CodeInternal || !strings.Contains(ae.Message, "incomplete") {
+		t.Fatalf("RecordStop err=%v want an internal error saying the recording is incomplete", err)
+	}
+	if ae.Detail["incomplete"] != true {
+		t.Fatalf("detail=%v want incomplete: true", ae.Detail)
 	}
 	if strings.Contains(ae.Message, "/private/path") {
 		t.Fatalf("message %q exposes the artifact's file path", ae.Message)

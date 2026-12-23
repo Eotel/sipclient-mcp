@@ -1318,7 +1318,7 @@ func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) 
 	if cerr != nil {
 		return info, dur, &apierr.Error{
 			Code:    apierr.CodeInternal,
-			Message: "media_record: recording " + active + " is incomplete: writing its audio to the artifact store failed",
+			Message: "media_record: recording " + active + " is incomplete: saving it to the artifact store failed",
 			Detail:  session.RecordStopDetail(info, dur, true),
 		}
 	}
