@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is
 pre-1.0: minor versions may change behavior and configuration.
 
+## [Unreleased]
+
+### Security
+
+- `/mcp` now answers 403 to a request whose `Origin` header is not listed in the
+  new policy key `auth.allowed_origins` (default: empty). Clients that send no
+  `Origin` header, as native MCP clients do, are unaffected.
+
 ## [0.1.2] - 2026-12-06
 
 Security and dependency release. The daemon's SIP behavior and its MCP tool

@@ -167,6 +167,21 @@ func (s *Server) registerObservabilityRoutes(mux *http.ServeMux) {
 // orchestrator can observe the drain.
 func (s *Server) StopAccepting() { s.draining.Store(true) }
 
+// refuseUntrustedOrigin answers 403 to a request whose Origin header names an
+// origin outside auth.allowed_origins, as the MCP Streamable HTTP transport
+// requires. A request without the header, which native clients send, passes.
+func (s *Server) refuseUntrustedOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, origin := range r.Header.Values("Origin") {
+			if !s.cfg.Policy.Current().OriginAllowed(origin) {
+				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) refuseWhenDraining(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.draining.Load() {
@@ -191,8 +206,8 @@ func (s *Server) Handler() http.Handler {
 	// synthetic notification back into it, and that only reaches the right MCP
 	// session if it is the same instance that is serving the request.
 	sh := s.streamableHandler()
-	mux.Handle("/mcp", s.bearerAuth(s.refuseWhenDraining(
-		s.sessionIDMiddleware(s.cancelOnDisconnect(sh)))))
+	mux.Handle("/mcp", s.refuseUntrustedOrigin(s.bearerAuth(s.refuseWhenDraining(
+		s.sessionIDMiddleware(s.cancelOnDisconnect(sh))))))
 
 	// §12.7: the admin plane is registered ONLY when auth.admin_token_file is
 	// set. Unset means NOT REGISTERED AT ALL — both paths 404 for any token,

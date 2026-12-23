@@ -298,6 +298,12 @@ auth:
 			errSubstr: "profiles",
 		},
 		{
+			name:      "auth.allowed_origins entry with a path rejected",
+			body:      fmt.Sprintf("auth:\n  bearer_token_file: %s\n  allowed_origins: ['https://console.example/app']\n", tok),
+			wantErr:   true,
+			errSubstr: "auth.allowed_origins[0]",
+		},
+		{
 			name:      "malformed regex in destinations.deny rejected",
 			body:      base("destinations:\n  deny: ['^sip:[0-9']\n"),
 			wantErr:   true,
