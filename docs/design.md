@@ -237,8 +237,9 @@ Behavior worth knowing:
   challenge so a refresh is one REGISTER on the wire. Credentials are withheld
   from hosts outside the account's allowed set unless the UA opts in with
   `auth_any_host`.
-- **Redirects.** 3xx responses are followed up to `limits.max_redirects`, and every
-  target passes the destination policy; a `sips:` target is never downgraded.
+- **Redirects.** 300, 301 and 302 responses to `call_dial` are followed up to
+  `limits.max_redirects` new INVITEs (no other 3xx is), and every target passes the
+  destination policy; a `sips:` target is never downgraded.
 - **Session timers** follow RFC 4028 in both roles, refreshing with UPDATE when the
   peer allows it and re-INVITE otherwise, with a watchdog that ends a call whose
   refreshes stop.
