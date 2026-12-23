@@ -457,7 +457,9 @@ func (ml *mediaLoop) stop() {
 		// discrete tool or plan-driven) is finalized here rather than left with
 		// a corrupt placeholder header.
 		if rec != nil {
-			_, _ = rec.Close()
+			if _, err := rec.Close(); err != nil {
+				ml.logger.Warn("recording left incomplete at call end", "dialog", ml.dialogID, "err", err)
+			}
 		}
 	})
 }
@@ -920,7 +922,8 @@ func (ml *mediaLoop) handleInbound(wire []byte, src *net.UDPAddr, started *bool,
 	}
 	// W5 media_record tap: if a recorder is installed, write the decoded PCM
 	// before it is placed in the jitter buffer and (eventually) discarded. The
-	// pointer is loaded per frame; RecordStop clears it (Store(nil)).
+	// pointer is loaded per frame; RecordStop clears it (Store(nil)). A failed
+	// write is kept by the recorder and reported when it is closed.
 	if r := ml.recorder(); r != nil {
 		_ = r.Write(pcm)
 	}

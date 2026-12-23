@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is
 pre-1.0: minor versions may change behavior and configuration.
 
+## [Unreleased]
+
+### Fixed
+
+- `media_record_stop` reported success for a recording that lost audio to a
+  failed file write. It now returns an `internal` error whose `detail` describes
+  the partial recording, and the `record_stop` event carries `incomplete: true`.
+
 ## [0.1.2] - 2026-12-06
 
 Security and dependency release. The daemon's SIP behavior and its MCP tool

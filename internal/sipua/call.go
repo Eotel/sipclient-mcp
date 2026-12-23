@@ -893,12 +893,12 @@ func (mp *mediaPlan) execStep(step session.MediaPlanStep) (code, msg string) {
 			return "", ""
 		}
 		info, dur, err := mp.u.RecordStop(ctx, mp.dialogID, mp.callHandle, "")
+		if info.Name != "" {
+			mp.emitRecord(session.UAEventRecordStop, session.RecordStopDetail(info, dur, err != nil))
+		}
 		if err != nil {
 			return planCode(err), err.Error()
 		}
-		mp.emitRecord(session.UAEventRecordStop, map[string]any{
-			"name": info.Name, "duration_ms": dur, "bytes": info.Bytes, "uri": info.URI,
-		})
 	case "wait":
 		mp.sleep(step.DurationMs)
 	case "dtmf":
@@ -1268,6 +1268,7 @@ func (u *UA) RecordStart(ctx context.Context, dialogID, callHandle, name string)
 // RecordStop clears the RX recorder tap, finalises the WAV header, closes the
 // store artifact and returns its info plus the recorded duration. name may be ""
 // (finalise the active recording) or the explicit name RecordStart returned.
+// A recording with missing audio returns its info together with an error.
 func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) (session.ArtifactInfo, int64, error) {
 	d, err := u.lookup(dialogID)
 	if err != nil {
@@ -1307,13 +1308,21 @@ func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) 
 	d.recName = ""
 	u.calls.mu.Unlock()
 	if cerr != nil {
-		return session.ArtifactInfo{}, 0, cerr
+		u.log().Error("recording is incomplete", "dialog", dialogID, "name", active, "err", cerr)
 	}
 	info, err := u.cfg.Artifacts.Close(ctx, callHandle, active)
 	if err != nil {
 		return session.ArtifactInfo{}, 0, err
 	}
-	return info, int64(samples/codec.SamplesPerFrame) * 20, nil
+	dur := int64(samples/codec.SamplesPerFrame) * 20
+	if cerr != nil {
+		return info, dur, &apierr.Error{
+			Code:    apierr.CodeInternal,
+			Message: "media_record: recording " + active + " is incomplete: writing its audio to the artifact store failed",
+			Detail:  session.RecordStopDetail(info, dur, true),
+		}
+	}
+	return info, dur, nil
 }
 
 func (u *UA) register(d *dialog) {
