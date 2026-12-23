@@ -54,12 +54,13 @@ func TestTLSRegisterPresentsThePolicyClientCertificate(t *testing.T) {
 		Addr: "127.0.0.1:0", AuthUser: "alice", AuthPass: "s3cr3t",
 		TLSCert: &serverCert, TLSClientCAs: clientCAs,
 	})
-	if anonymous, err := tls.Dial("tcp", registrar.TLSAddr(), &tls.Config{InsecureSkipVerify: true}); err == nil {
+	anonymous, err := tls.Dial("tcp", registrar.TLSAddr(), &tls.Config{InsecureSkipVerify: true})
+	if err == nil {
 		_, err = anonymous.Read(make([]byte, 1))
 		_ = anonymous.Close()
-		if err == nil || !strings.Contains(err.Error(), "certificate required") {
-			t.Fatalf("connection without a client certificate: %v; the registrar must refuse it", err)
-		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "certificate required") {
+		t.Fatalf("connection without a client certificate: %v; the registrar must refuse it", err)
 	}
 
 	d := loopback.StartDaemonProcess(t, bin, map[string]any{"tls": map[string]any{
