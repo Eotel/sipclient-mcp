@@ -81,6 +81,10 @@ func (p *Peer) startTLS(t *testing.T, cfg Config) {
 		Certificates: []tls.Certificate{*cfg.TLSCert},
 		MinVersion:   tls.VersionTLS12,
 	}
+	if cfg.TLSClientCAs != nil {
+		tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
+		tlsCfg.ClientCAs = cfg.TLSClientCAs
+	}
 	p.tlsListener = tls.NewListener(ln, tlsCfg)
 	go p.serveStream(p.tlsListener)
 }

@@ -83,6 +83,7 @@ type Policy struct {
 	adminDigest   [32]byte
 	adminEnabled  bool
 	tlsRootCAs    *x509.CertPool
+	tlsClientCert *tls.Certificate
 }
 
 // Auth holds the policy file's authentication material.
@@ -317,6 +318,13 @@ func (p *Policy) Prompt(name string) (string, bool) {
 // x509.SystemCertPool() (owner-approved decision, §12.5 case 2).
 func (p *Policy) TLSRootCAs() *x509.CertPool {
 	return p.tlsRootCAs
+}
+
+// TLSClientCert returns the certificate outbound TLS dials present to a peer
+// that requests one, resolved once at Load from tls.client_cert and
+// tls.client_key. nil means the policy names no pair.
+func (p *Policy) TLSClientCert() *tls.Certificate {
+	return p.tlsClientCert
 }
 
 // removedPolicyKeys are the top-level keys Phase 4 W1 deleted as dead
@@ -655,9 +663,11 @@ func (p *Policy) resolve() error {
 	// from disk and never opens a socket; internal/policy must never open one
 	// (spec §6.1, this package is a DECISION component).
 	if p.TLS.ClientCert != "" {
-		if _, err := tls.LoadX509KeyPair(p.TLS.ClientCert, p.TLS.ClientKey); err != nil {
+		pair, err := tls.LoadX509KeyPair(p.TLS.ClientCert, p.TLS.ClientKey)
+		if err != nil {
 			return fmt.Errorf("tls.client_cert/tls.client_key do not form a usable pair: %w", err)
 		}
+		p.tlsClientCert = &pair
 	}
 
 	// Phase 4 M7b, §7.1: tls.ca_bundle resolves to a *x509.CertPool at load,

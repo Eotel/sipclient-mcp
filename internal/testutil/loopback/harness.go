@@ -204,6 +204,7 @@ func New(t *testing.T, opts ...Option) *Harness {
 				// loopback TLS test path (that is out of scope for M7b
 				// entirely).
 				TLSRootCAs:            h.store.Current().TLSRootCAs(),
+				TLSClientCert:         h.store.Current().TLSClientCert(),
 				TLSInsecureSkipVerify: h.store.Current().TLS.InsecureSkipVerify,
 				WrapConn: func(c net.PacketConn) net.PacketConn {
 					// HIGH-3: stamp the owning UA handle so the sink keys by
