@@ -1,8 +1,10 @@
 package sip
 
 import (
+	"errors"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -85,10 +87,17 @@ func TestUDPWriteMsgSendsAResponseOver1300Bytes(t *testing.T) {
 
 func TestUDPWriteMsgResponseLimitIsTheDatagramMaximum(t *testing.T) {
 	c, rx := udpSizeFixture(t)
+	_, err := c.PacketConn.WriteTo(make([]byte, 65507), rx.LocalAddr())
+	if errors.Is(err, syscall.EMSGSIZE) {
+		t.Skipf("this host cannot send a 65507-byte UDP datagram (macOS: net.inet.udp.maxdgram): %v", err)
+	}
+	require.NoError(t, err)
+	expectDatagram(t, rx, 65507)
+
 	require.NoError(t, c.WriteMsg(sizedResponse(t, rx.LocalAddr().String(), 65507)))
 	expectDatagram(t, rx, 65507)
 
-	err := c.WriteMsg(sizedResponse(t, rx.LocalAddr().String(), 65508))
+	err = c.WriteMsg(sizedResponse(t, rx.LocalAddr().String(), 65508))
 	require.ErrorIs(t, err, ErrUDPMTUCongestion)
 	expectNoDatagram(t, rx)
 }

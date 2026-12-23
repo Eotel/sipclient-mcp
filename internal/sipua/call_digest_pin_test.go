@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -119,8 +120,11 @@ func spoofChallenger(t *testing.T) (addr string, invites chan struct{}) {
 	}
 	t.Cleanup(func() { _ = rx.Close() })
 	tx, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.2")})
+	if errors.Is(err, syscall.EADDRNOTAVAIL) {
+		t.Skipf("this host has no 127.0.0.2 loopback address (see Platform notes in CONTRIBUTING.md): %v", err)
+	}
 	if err != nil {
-		t.Fatalf("127.0.0.2 is not bindable here (the spoof tests need it): %v", err)
+		t.Fatalf("listen on 127.0.0.2: %v", err)
 	}
 	t.Cleanup(func() { _ = tx.Close() })
 
