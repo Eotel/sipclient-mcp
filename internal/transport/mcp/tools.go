@@ -18,8 +18,9 @@ type toolFn[In any] func(ctx context.Context, sess string, in In) (any, error)
 //
 // The Go error return is always nil: §11.1's "a SIP failure is a successful
 // tool call" and §11.2's error taxonomy both travel in the envelope. Returning
-// a Go error would surface as an MCP protocol error, which an agent cannot
-// distinguish from a transport fault.
+// a Go error would replace the envelope with the SDK's own error text. IsError
+// mirrors the envelope's ok:false, so a client that reads only the MCP flag sees
+// the failure too.
 func toolHandler[In any](fn toolFn[In], correlationID func() string, log *slog.Logger) func(context.Context, *sdk.CallToolRequest, In) (*sdk.CallToolResult, any, error) {
 	return func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
 		var sess string
@@ -37,6 +38,7 @@ func toolHandler[In any](fn toolFn[In], correlationID func() string, log *slog.L
 			body = []byte(`{"ok":false,"code":"internal","message":"internal error (correlation id ` + id + `)"}`)
 		}
 		return &sdk.CallToolResult{
+			IsError: ferr != nil || merr != nil,
 			Content: []sdk.Content{&sdk.TextContent{Text: string(body)}},
 		}, nil, nil
 	}

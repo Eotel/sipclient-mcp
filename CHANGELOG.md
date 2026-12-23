@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is
 pre-1.0: minor versions may change behavior and configuration.
 
+## [Unreleased]
+
+### Fixed
+
+- A failed tool call (`ok:false`) now also sets `isError: true` on the MCP
+  result. The JSON payload is unchanged, and a SIP failure that is a call outcome
+  still returns `ok:true` without the flag.
+
 ## [0.1.2] - 2026-12-06
 
 Security and dependency release. The daemon's SIP behavior and its MCP tool
