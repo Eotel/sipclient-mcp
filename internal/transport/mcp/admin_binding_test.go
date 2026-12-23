@@ -194,8 +194,8 @@ func TestAdminBindingDroppedWhenSessionDies(t *testing.T) {
 // authentication time is irrelevant -- the request is bound to what it was
 // actually authenticated against.
 //
-// Mutation (per the plan): recompute MatchesAdminToken inside onIssue
-// instead of reading adminFromContext, and this reddens, because onIssue's
+// Mutation (per the plan): recompute MatchesAdminToken inside admitSession
+// instead of reading adminFromContext, and this reddens, because admitSession's
 // independent Policy.Current() read can observe a DIFFERENT (later-rotated)
 // policy than the one bearerAuth authenticated the request against.
 func TestAdminTokenRotationRaceLeavesBindingsConsistent(t *testing.T) {
