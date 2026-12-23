@@ -150,14 +150,13 @@ var Section10ToolNames = []string{
 // same commit (D216) rather than left as a duplicate declaration.
 func (s *Server) registerTools() {
 	t := s.cfg.Tools
-	registerTool(s, "ua_create", "Create a UA with inline account fields, optionally registering it against a registrar.", t.UACreate)
+	registerTool(s, "ua_create", "Create a UA with inline account fields, optionally registering it against a registrar. "+
+		"mode \"register\" waits for the outcome of the REGISTER.", t.UACreate)
 	registerTool(s, "session_keepalive", "Reset this session's 5-minute TTL and return its cookie and new expiry.", t.SessionKeepalive)
 	registerTool(s, "ua_status", "Report this session's UAs, or one named UA.", t.UAStatus)
 	registerTool(s, "ua_destroy",
-		"Destroy a UA: BYE every live dialog, then REGISTER Expires: 0 if registered. "+
-			"This ALSO ENDS THE CALLING SESSION: the session record is deleted outright, "+
-			"so every subsequent tool call on this session fails with not_found until a "+
-			"new session is initialized.",
+		"Destroy a UA: BYE every live dialog, then REGISTER Expires: 0 if registered, and wait for both. "+
+			"Only this UA and its calls end; the session and its other UAs stay usable.",
 		t.UADestroy)
 	registerTool(s, "call_dial", "Place a call. Returns immediately with a handle in state dialing. "+
 		"A 300/301/302 redirect is followed to its Contact(s), up to limits.max_redirects new INVITEs (config_get); "+
@@ -179,17 +178,19 @@ func (s *Server) registerTools() {
 	registerTool(s, "call_wait",
 		"Block until a matching event is appended after `since`, or until timeout_ms. "+
 			"`since` defaults to 0 (matches from the start of the log); pass the `seq` from a prior "+
-			"call_wait/call_events response to wait for the NEXT new matching event. The only blocking tool.",
+			"call_wait/call_events response to wait for the NEXT new matching event. The only tool that waits for call events; "+
+			"other tools may wait for their own operation to finish.",
 		t.CallWait)
 	registerTool(s, "call_events", "Drain a call's ordered event log from `since`.", t.CallEvents)
 	registerTool(s, "call_ladder", "Render the call's SIP ladder as text, mermaid or json.", t.CallLadder)
 	registerTool(s, "capture_start", "Arm a per-call pcap capture (signaling only this wave); scope defaults to signaling, payload_mode to plaintext.", t.CaptureStart)
 	registerTool(s, "capture_stop", "Disarm the call's capture and finalize its pcap artifact, reporting bytes, packets, truncation and the artifact URI.", t.CaptureStop)
 	registerTool(s, "quality_get", "Tier-1 passive voice-quality metrics and E-model MOS estimate for an answered call.", t.QualityGet)
-	registerTool(s, "media_play", "Play a policy-registered prompt into the call's TX audio; prompt is a name, never a path.", t.MediaPlay)
+	registerTool(s, "media_play", "Play a policy-registered prompt into the call's TX audio; prompt is a name, never a path. "+
+		"Returns when playback ends; wait_complete: false returns as soon as it starts.", t.MediaPlay)
 	registerTool(s, "media_record_start", "Start recording the call's received audio to a WAV artifact.", t.MediaRecordStart)
 	registerTool(s, "media_record_stop", "Stop the active recording and finalize its WAV artifact (8000/mono/16-bit).", t.MediaRecordStop)
-	registerTool(s, "dtmf_send", "Send DTMF digits on an answered call; mode is \"rfc2833\", \"inband\" or \"info\" and defaults to the UA profile's.", t.DTMFSend)
+	registerTool(s, "dtmf_send", "Send DTMF digits on an answered call; mode is \"rfc2833\", \"inband\" or \"info\" and defaults to the UA profile's. Returns when the last digit has been sent.", t.DTMFSend)
 	registerTool(s, "dtmf_received", "Drain the digits received on a call from `since`; answerable after the call has ended.", t.DTMFReceived)
 	registerTool(s, "config_get", "Admin-scoped: return the current policy configuration (secrets never included; auth.*_token_file are file paths, not token values).", adminGate(s, t.ConfigGet))
 	registerTool(s, "config_set", "Admin-scoped: set one policy key (a curated set — see the daemon's docs). artifact.dir cannot be changed at runtime; set it in the state file and restart.", adminGate(s, t.ConfigSet))

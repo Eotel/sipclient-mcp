@@ -1248,7 +1248,7 @@ func (t *ToolService) CallList(_ context.Context, sess string, _ CallListInput) 
 
 // ---- §10.5 Events -----------------------------------------------------------
 
-// CallWait is §10.5, THE ONLY BLOCKING TOOL. Two shapes, both ok:true:
+// CallWait is §10.5, the only tool that waits for call events. Two shapes, both ok:true:
 //
 //	event:   {ok, event, seq, elapsed_ms, timed_out:false, call_state, detail}
 //	timeout: {ok:true, timed_out:true, elapsed_ms, call_state}

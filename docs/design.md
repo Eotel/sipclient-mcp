@@ -147,7 +147,9 @@ Notable design choices:
   credentials in the call itself; there is no server-side account registry. The
   credential proxy exists so a model need not see those fields.
 - **`call_dial` returns at once** in state `dialing`. Progress arrives as events.
-- **`call_wait` is the only blocking tool.** It waits for a named event (`ringing`,
+- **`call_wait` is the only tool that waits for call events.** Other tools may wait for
+  their own operation: `ua_create` for its REGISTER, `media_play` for the prompt to end
+  unless `wait_complete` is false. `call_wait` waits for a named event (`ringing`,
   `answered`, `media_start`, `dtmf`, `transfer`, `completed`, `terminated`, `any`) and
   evaluates its predicate against the existing log first, so an event that happened
   before the call is not missed. A timeout is a normal result, not an error.
