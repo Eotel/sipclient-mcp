@@ -2,7 +2,9 @@ package sipua
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -142,6 +144,92 @@ func TestConcurrentRecordStopHasExactlyOneWinner(t *testing.T) {
 	}
 	if oks != 1 || failed != 1 {
 		t.Fatalf("oks=%d failed=%d want 1,1", oks, failed)
+	}
+}
+
+// refuseCreate reports each attempt to create name and refuses it once resumed.
+type refuseCreate struct {
+	session.ArtifactStore
+	name             string
+	attempts, resume chan struct{}
+}
+
+func (s refuseCreate) Create(ctx context.Context, callHandle, name string) (io.WriteCloser, error) {
+	if name == s.name {
+		s.attempts <- struct{}{}
+		<-s.resume
+		return nil, os.ErrExist
+	}
+	return s.ArtifactStore.Create(ctx, callHandle, name)
+}
+
+// TestRecordingStartedDuringEarlierReleaseStaysStoppable: a recording that starts
+// while an earlier stop or failed start is still releasing the slot must remain
+// identifiable and stoppable.
+func TestRecordingStartedDuringEarlierReleaseStaysStoppable(t *testing.T) {
+	const rounds = 300
+	refused := refuseCreate{name: "taken.wav", attempts: make(chan struct{}), resume: make(chan struct{})}
+
+	tests := []struct {
+		name    string
+		hold    func(ctx context.Context, t *testing.T, u *UA)
+		release func(ctx context.Context, u *UA)
+		held    func()
+	}{
+		{
+			name: "earlier stop",
+			hold: func(ctx context.Context, t *testing.T, u *UA) {
+				if _, err := u.RecordStart(ctx, "d1", testCallHandle, ""); err != nil {
+					t.Fatalf("earlier RecordStart: %v", err)
+				}
+			},
+			release: func(ctx context.Context, u *UA) { _, _, _ = u.RecordStop(ctx, "d1", testCallHandle, "") },
+			held:    func() {},
+		},
+		{
+			name:    "failed start",
+			hold:    func(context.Context, *testing.T, *UA) {},
+			release: func(ctx context.Context, u *UA) { _, _ = u.RecordStart(ctx, "d1", testCallHandle, refused.name) },
+			held: func() {
+				<-refused.attempts
+				go func() { refused.resume <- struct{}{} }()
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, _, store := recordHarness(t)
+			ctx := context.Background()
+			refused.ArtifactStore = store
+			u.cfg.Artifacts = refused
+			for round := range rounds {
+				tt.hold(ctx, t, u)
+				released := make(chan struct{})
+				go func() {
+					defer close(released)
+					tt.release(ctx, u)
+				}()
+				tt.held()
+
+				next := fmt.Sprintf("next-%d.wav", round)
+				_, err := u.RecordStart(ctx, "d1", testCallHandle, next)
+				for apierr.CodeOf(err) == apierr.CodePreconditionFailed {
+					_, err = u.RecordStart(ctx, "d1", testCallHandle, next)
+				}
+				if err != nil {
+					t.Fatalf("round %d: next RecordStart: %v", round, err)
+				}
+				<-released
+
+				info, _, err := u.RecordStop(ctx, "d1", testCallHandle, next)
+				if err != nil {
+					t.Fatalf("round %d: RecordStop(%q): %v", round, next, err)
+				}
+				if info.Name != next {
+					t.Fatalf("round %d: stopped %q want %q", round, info.Name, next)
+				}
+			}
+		})
 	}
 }
 

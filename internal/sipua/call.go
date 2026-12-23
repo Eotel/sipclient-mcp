@@ -222,12 +222,10 @@ type dialog struct {
 	// phaseAnswered; stopped by teardownDialog / Hangup / onBye alongside
 	// mediaConn's close.
 	mediaLoop *mediaLoop
-	// recCounter/recName back media_record's per-call default naming (§3.4):
+	// recCounter backs media_record's per-call default naming (§3.4):
 	// recording.wav, recording-2.wav, ... so two sequential unnamed recordings
-	// never collide on the store's O_EXCL create. recName is the active
-	// recording's resolved name, "" when none is active.
+	// never collide on the store's O_EXCL create.
 	recCounter int
-	recName    string
 
 	// callHandle is the session-level call handle (DialRequest/AnswerRequest.
 	// CallHandle), opaque to sipua — used ONLY as the artifact-store key so a
@@ -1228,15 +1226,11 @@ func (u *UA) RecordStart(ctx context.Context, dialogID, callHandle, name string)
 			resolved = fmt.Sprintf("recording-%d.wav", d.recCounter)
 		}
 	}
-	d.recName = resolved
 	u.calls.mu.Unlock()
 
 	w, err := u.cfg.Artifacts.Create(ctx, callHandle, resolved)
 	if err != nil {
 		ml.releaseOp()
-		u.calls.mu.Lock()
-		d.recName = ""
-		u.calls.mu.Unlock()
 		if errors.Is(err, os.ErrExist) {
 			return "", apierr.PreconditionFailed("media_record: an artifact named " + resolved + " already exists")
 		}
@@ -1247,19 +1241,13 @@ func (u *UA) RecordStart(ctx context.Context, dialogID, callHandle, name string)
 		_ = w.Close()
 		_ = u.cfg.Artifacts.Remove(ctx, callHandle, resolved)
 		ml.releaseOp()
-		u.calls.mu.Lock()
-		d.recName = ""
-		u.calls.mu.Unlock()
 		return "", err
 	}
-	if !ml.installRecorder(rec) {
+	if !ml.installRecorder(rec, resolved) {
 		// stop() already won: it took the terminal transition before this
 		// install, so nothing else will ever finalize this recorder.
 		_, _ = rec.Close()
 		ml.releaseOp()
-		u.calls.mu.Lock()
-		d.recName = ""
-		u.calls.mu.Unlock()
 		return "", apierr.PreconditionFailed("media_record: call ended while starting the recording")
 	}
 	return resolved, nil
@@ -1275,7 +1263,6 @@ func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) 
 	}
 	u.calls.mu.Lock()
 	ml := d.mediaLoop
-	active := d.recName
 	inControlOp := d.phase == phaseControlOp
 	u.calls.mu.Unlock()
 	if inControlOp {
@@ -1284,12 +1271,6 @@ func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) 
 	if ml == nil {
 		return session.ArtifactInfo{}, 0, apierr.PreconditionFailed("media_record: call has no media stream")
 	}
-	if active == "" {
-		return session.ArtifactInfo{}, 0, apierr.PreconditionFailed("media_record: no recording is active on this call")
-	}
-	if name != "" && name != active {
-		return session.ArtifactInfo{}, 0, apierr.PreconditionFailed("media_record: no recording named " + name + " is active")
-	}
 
 	// takeRecorder IS the claim, and its atomicity is load-bearing: two
 	// concurrent RecordStops (or a RecordStop racing mediaLoop.stop's teardown
@@ -1297,15 +1278,15 @@ func (u *UA) RecordStop(ctx context.Context, dialogID, callHandle, name string) 
 	// other concurrent-tool-call pair's one-winner guarantee (governing spec
 	// §6.0's concurrent-tool-call invariant). The loser observes nil, hence
 	// precondition_failed.
-	rec := ml.takeRecorder()
+	rec, active := ml.takeRecorder(name)
+	if rec == nil && active != "" {
+		return session.ArtifactInfo{}, 0, apierr.PreconditionFailed("media_record: no recording named " + name + " is active")
+	}
 	if rec == nil {
 		return session.ArtifactInfo{}, 0, apierr.PreconditionFailed("media_record: no recording is active on this call")
 	}
 	samples, cerr := rec.Close()
 	ml.releaseOp()
-	u.calls.mu.Lock()
-	d.recName = ""
-	u.calls.mu.Unlock()
 	if cerr != nil {
 		return session.ArtifactInfo{}, 0, cerr
 	}
