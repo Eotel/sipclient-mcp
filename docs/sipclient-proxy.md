@@ -327,9 +327,17 @@ client is notified (`tools/list_changed`).
     challenge until its entry sets `"auth_any_host": true` (with it, every host
     receives a digest response, so keep `destinations.allow` in place).
   - Unchanged adjacent paths: a `Route` header from the model is refused by
-    `call_dial`, a 3xx is never followed by the daemon, a REFER's dialling is done
-    by the peer, and the REGISTER digest exchange only ever talks to the
-    registrar and is not affected.
+    `call_dial`, a REFER's dialling is done by the peer, and the REGISTER
+    digest exchange only ever talks to the registrar and is not affected.
+  - Redirects on `call_dial`: the daemon follows SIP 300, 301, and 302 responses
+    (not 305, 380, or other 3xx codes) to their `Contact` URIs, up to
+    `limits.max_redirects` additional INVITEs (default `3`, viewable via
+    `config_get`). Contacts are ordered by `q` descending (duplicates skipped),
+    and only `sip`/`sips` URIs with scheme, user, host, and port are kept (URI
+    parameters, headers, and passwords are dropped; a dial that has used `sips:`
+    is not downgraded). Each target must pass the same destination check as
+    `to_uri`, and a 4xx/5xx from a redirected target fails over to the next
+    pending target while budget remains.
   - A digest response still lets whoever issued a challenge guess a weak password
     offline. When real accounts are configured, have the daemon operator set the
     daemon's `destinations.allow` policy (admin-scoped `config_set`) to the
