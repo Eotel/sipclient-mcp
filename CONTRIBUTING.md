@@ -38,18 +38,18 @@ contribute; CI runs without it.
 
 ## Platform notes
 
-Linux is the reference platform; CI runs on ubuntu. On macOS, about ten
-`internal/sipua` test files bind `127.0.0.2`, which the loopback interface does
-not have by default. Add it before running the tests, and remove it afterwards:
+Linux is the reference platform; CI runs on ubuntu and skips none of the tests
+below. On macOS, nine `internal/sipua` tests bind `127.0.0.2`, which the loopback
+interface does not have by default, and are skipped. To run them, add the address
+first and remove it afterwards:
 
 ```bash
 sudo ifconfig lo0 alias 127.0.0.2 up
 sudo ifconfig lo0 -alias 127.0.0.2
 ```
 
-Without the alias those tests fail. In the vendored sipgo module,
-`TestUDPWriteMsgResponseLimitIsTheDatagramMaximum` also fails on macOS because
-`net.inet.udp.maxdgram` is 9216 there.
+In the vendored sipgo module, `TestUDPWriteMsgResponseLimitIsTheDatagramMaximum`
+is also skipped on macOS because `net.inet.udp.maxdgram` is 9216 there.
 
 ## Pull requests
 

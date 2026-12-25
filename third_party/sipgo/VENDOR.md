@@ -1743,7 +1743,10 @@ connection survives our dialed one's exit, and closing the layer closes both.
 `sip/transport_udp_response_size_test.go` (new file, added — not present
 upstream; CF-168): `TestUDPWriteMsgSendsAResponseOver1300Bytes`,
 `TestUDPWriteMsgResponseLimitIsTheDatagramMaximum` and
-`TestUDPWriteMsgStillRefusesARequestOver1300Bytes`.
+`TestUDPWriteMsgStillRefusesARequestOver1300Bytes`. The second first sends a
+65507-byte datagram itself and skips when the host refuses it with `EMSGSIZE`, as
+macOS does by default (`net.inet.udp.maxdgram`); gate runs recorded above as
+failing in that test on macOS predate the skip. No production code.
 
 `sip/transport_layer_received_test.go`, `sip/transaction_key_2543_test.go`,
 `sip/transport_layer_dns_test.go` (new files, added — not present upstream;
@@ -1890,7 +1893,8 @@ from upstream:
 54. `sip/transport_udp.go` — CF-168: `udpMaxDatagramPayload` and a response
     branch in `UDPConnection.WriteMsg`'s size check; `sip/transport_layer.go`
     comment only.
-55. `sip/transport_udp_response_size_test.go` — CF-168 test file (new).
+55. `sip/transport_udp_response_size_test.go` — CF-168 test file (new); its datagram-maximum
+    test skips when the host refuses a 65507-byte datagram.
 56. `sip/transport_layer.go` — CF-077: `stampReceived`, called from `handleMessage`; the 18.2.1 comment in `WriteMsgTo` replaced by a pointer.
 57. `sip/transaction.go` — CF-077: RFC 2543 branch of `makeServerTxKey` writes the top Via with sorted parameters, without `received`/`rport`.
 58. `sip/transport_layer_received_test.go`, `sip/transaction_key_2543_test.go` — CF-077 test files (new).

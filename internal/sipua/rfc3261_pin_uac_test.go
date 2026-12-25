@@ -8,11 +8,13 @@ package sipua_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -42,6 +44,9 @@ func startUACStub(t *testing.T, onMsg func(s *uacStub, raw string, from net.Addr
 func startUACStubAt(t *testing.T, listen string, onMsg func(s *uacStub, raw string, from net.Addr)) *uacStub {
 	t.Helper()
 	pc, err := net.ListenPacket("udp", listen)
+	if errors.Is(err, syscall.EADDRNOTAVAIL) {
+		t.Skipf("this host has no loopback address for %s (see Platform notes in CONTRIBUTING.md): %v", listen, err)
+	}
 	if err != nil {
 		t.Fatalf("stub listen: %v", err)
 	}
