@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,6 +94,11 @@ type Auth struct {
 	// (the default) means the /admin/* plane is NOT REGISTERED AT ALL — not
 	// "registered and always 401". See AdminEnabled.
 	AdminTokenFile string `yaml:"admin_token_file"`
+	// AllowedOrigins lists the browser origins (scheme://host[:port]) the MCP
+	// endpoint serves. Empty, the default, serves only requests without an
+	// Origin header, which is what native clients send. It is omitted from a
+	// written state file when empty, so an older daemon can still read it.
+	AllowedOrigins []string `yaml:"allowed_origins,omitempty"`
 }
 
 // DefaultSessionExpiresS is the RFC 4028 Session-Expires a profile offers when
@@ -309,6 +316,14 @@ func (p *Policy) Prompt(name string) (string, bool) {
 	return "", false
 }
 
+// OriginAllowed reports whether auth.allowed_origins names origin, the value of
+// a request's Origin header.
+func (p *Policy) OriginAllowed(origin string) bool {
+	return slices.ContainsFunc(p.Auth.AllowedOrigins, func(allowed string) bool {
+		return strings.EqualFold(allowed, origin)
+	})
+}
+
 // TLSRootCAs returns the resolved trust anchor for outbound TLS dials
 // (Phase 4 M7b, §7.1), resolved once at Load from tls.ca_bundle. nil means
 // "use the host roots" — either because ca_bundle is unset, or because p was
@@ -455,6 +470,12 @@ func Defaults() *Policy {
 func (p *Policy) validate() error {
 	if p.Auth.BearerTokenFile == "" {
 		return fmt.Errorf("auth.bearer_token_file is required")
+	}
+	for i, origin := range p.Auth.AllowedOrigins {
+		u, err := url.Parse(origin)
+		if err != nil || u.Scheme == "" || u.Host == "" || !strings.EqualFold(u.Scheme+"://"+u.Host, origin) {
+			return fmt.Errorf("auth.allowed_origins[%d] must be an origin such as https://host:port, got %q", i, origin)
+		}
 	}
 
 	seenPrompt := make(map[string]struct{}, len(p.Prompts))

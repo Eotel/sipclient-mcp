@@ -23,6 +23,12 @@ pre-1.0: minor versions may change behavior and configuration.
   `ua_create`, `media_play` and `dtmf_send` say what they wait for. `call_wait`
   is no longer described as the only blocking tool.
 
+### Security
+
+- `/mcp` now answers 403 to a request whose `Origin` header is not listed in the
+  new policy key `auth.allowed_origins` (default: empty). Clients that send no
+  `Origin` header, as native MCP clients do, are unaffected.
+
 ## [0.1.2] - 2026-12-06
 
 Security and dependency release. The daemon's SIP behavior and its MCP tool
