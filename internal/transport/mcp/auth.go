@@ -38,16 +38,15 @@ type adminCtxKey struct{}
 // MCP tool plane's identity is decided, and it decides it from the SAME
 // Policy.Current() read that already validates the ordinary bearer token --
 // not a second, later read. §12.6's binding is made at initialize time, in
-// sessionIDMiddleware's onIssue closure (server.go), and if THAT closure
-// called Policy.Current().MatchesAdminToken again it would be reading a
-// policy a concurrent admin_token_rotate (Phase 2) may have already swapped
-// out from under the request that is mid-flight: a genuine admin initialize
-// landing just after a rotation would bind admin=false and be locked out of
-// the admin surface for the life of that session, and the decision that
-// actually authorized the request would no longer be the decision recorded
-// against it. One snapshot answering both questions makes that race
-// impossible by construction -- there is only one Policy in play for the
-// whole request.
+// admitSession (server.go), and if THAT function called
+// Policy.Current().MatchesAdminToken again it would be reading a policy a
+// concurrent admin_token_rotate (Phase 2) may have already swapped out from
+// under the request that is mid-flight: a genuine admin initialize landing
+// just after a rotation would bind admin=false and be locked out of the admin
+// surface for the life of that session, and the decision that actually
+// authorized the request would no longer be the decision recorded against it.
+// One snapshot answering both questions makes that race impossible by
+// construction -- there is only one Policy in play for the whole request.
 func (s *Server) bearerAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
@@ -105,7 +104,7 @@ func tokenFromContext(ctx context.Context) []byte {
 }
 
 // adminFromContext reads the admin decision bearerAuth already made for this
-// request. sessionIDMiddleware's onIssue passes this straight into
+// request. admitSession passes this straight into
 // identity.bind rather than recomputing it (§2.4b) -- see bearerAuth's doc
 // comment for why recomputing it later would be a race, not just a
 // redundant read.

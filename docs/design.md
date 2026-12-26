@@ -122,8 +122,9 @@ reaches anything under `internal/testutil`.
 
 ## MCP tool surface
 
-All tools take and return JSON, and every result carries `ok`. Failures use a
-small closed set of error codes (for example `invalid_argument`, `not_found`,
+All tools take and return JSON, and every result carries `ok`. A failure
+(`ok:false`) also sets the MCP result's `isError` flag. Failures use a small
+closed set of error codes (for example `invalid_argument`, `not_found`,
 `gone`, `denied`, `precondition_failed`, `resource_limit`, `not_supported`,
 `tls_failure`). A SIP failure of the call itself (a 486, a 404) is a *result* the
 agent can inspect, not a tool error.
@@ -147,7 +148,9 @@ Notable design choices:
   credentials in the call itself; there is no server-side account registry. The
   credential proxy exists so a model need not see those fields.
 - **`call_dial` returns at once** in state `dialing`. Progress arrives as events.
-- **`call_wait` is the only blocking tool.** It waits for a named event (`ringing`,
+- **`call_wait` is the only tool that waits for call events.** Other tools may wait for
+  their own operation: `ua_create` for its REGISTER, `media_play` for the prompt to end
+  unless `wait_complete` is false. `call_wait` waits for a named event (`ringing`,
   `answered`, `media_start`, `dtmf`, `transfer`, `completed`, `terminated`, `any`) and
   evaluates its predicate against the existing log first, so an event that happened
   before the call is not missed. A timeout is a normal result, not an error.
@@ -179,7 +182,10 @@ Notable design choices:
 The server-side policy is a YAML document decoded strictly (unknown keys reject the
 whole file). It holds everything an agent must not be able to change:
 
-- `auth`: paths to the bearer and admin token files.
+- `auth`: paths to the bearer and admin token files, and `allowed_origins`, the
+  browser origins `/mcp` serves. A request whose `Origin` header is not listed gets
+  403; the default list is empty, and requests without the header are unaffected.
+  `config_set` cannot change the list; set it in the state file and restart.
 - `destinations`: ordered allow and deny regular expressions, matched against the
   normalised destination at dial time; the matched rule is named in a denial.
 - `limits`: concurrent calls (per session and in total, checked in that order),
@@ -237,8 +243,9 @@ Behavior worth knowing:
   challenge so a refresh is one REGISTER on the wire. Credentials are withheld
   from hosts outside the account's allowed set unless the UA opts in with
   `auth_any_host`.
-- **Redirects.** 3xx responses are followed up to `limits.max_redirects`, and every
-  target passes the destination policy; a `sips:` target is never downgraded.
+- **Redirects.** 300, 301 and 302 responses to `call_dial` are followed up to
+  `limits.max_redirects` new INVITEs (no other 3xx is), and every target passes the
+  destination policy; a `sips:` target is never downgraded.
 - **Session timers** follow RFC 4028 in both roles, refreshing with UPDATE when the
   peer allows it and re-INVITE otherwise, with a watchdog that ends a call whose
   refreshes stop.

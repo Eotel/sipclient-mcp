@@ -79,6 +79,32 @@ func TestMediaRecordStopReturnsFormat(t *testing.T) {
 	}
 }
 
+func TestMediaRecordStopReportsAnIncompleteRecording(t *testing.T) {
+	ts, sess, ua, call := newMediaToolFixture(t)
+	ua.RecordStopInfo = session.ArtifactInfo{Name: "recording.wav", URI: "mcp://sipclient/artifacts/x/recording.wav", Bytes: 684}
+	ua.RecordStopDurationMs = 40
+	ua.RecordStopErr = &apierr.Error{Code: apierr.CodeInternal, Message: "recording is incomplete"}
+
+	_, err := ts.MediaRecordStop(sess, "s1", session.MediaRecordStopInput{Call: call})
+	if apierr.CodeOf(err) != apierr.CodeInternal {
+		t.Fatalf("MediaRecordStop err=%v want internal", err)
+	}
+
+	out, err := ts.CallEvents(sess, "s1", session.CallEventsInput{Call: call})
+	if err != nil {
+		t.Fatalf("CallEvents: %v", err)
+	}
+	for _, ev := range out.(map[string]any)["events"].([]session.Event) {
+		if ev.Type == session.EventRecordStop {
+			if ev.Detail["incomplete"] != true || ev.Detail["uri"] != ua.RecordStopInfo.URI {
+				t.Fatalf("record_stop detail=%v want incomplete=true and the artifact uri", ev.Detail)
+			}
+			return
+		}
+	}
+	t.Fatal("no record_stop event for the incomplete recording")
+}
+
 // Task 10: media_plan validation + threading, call_status.media_plan, and the
 // UAEventPlanStep/UAEventRecordStart/UAEventRecordStop -> EventType mapping.
 

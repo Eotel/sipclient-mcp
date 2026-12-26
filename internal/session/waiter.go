@@ -226,7 +226,7 @@ type WaitRequest struct {
 	Since     int64
 }
 
-// Wait implements call_wait (§10.5), the only blocking tool.
+// Wait implements call_wait (§10.5), the only tool that waits for call events.
 //
 // ctx MUST be the HTTP REQUEST context (§6.3 rule 4, locked decision 17).
 // Client disconnect, client-side cancellation and server shutdown cancel it,

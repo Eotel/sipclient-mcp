@@ -2,14 +2,17 @@ package mcp
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sanntsu-corporation/sipclient-mcp/internal/apierr"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/clock"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/testutil/fakeclock"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/testutil/fakes"
@@ -375,31 +378,57 @@ func TestNoAdoptionPath(t *testing.T) {
 	}
 }
 
-// TestInitializeFailsClosedWhenSessionOpenFails is the production-hardening
-// spec's Task 3, transport-layer half: Manager.Open (internal/session) can
-// now fail (the max_sessions_total cap), and server.go's issueRecorder
-// already has fail-closed handling for that — this proves it actually
-// works end to end, not just that the comment describing it is correct.
-// The initialize itself still returns 200 with an id (issueRecorder learns
-// of the failure only after the SDK has already set the response header —
-// a known, accepted UX quirk), but the id is never bound to the caller's
-// token, so the very next request using it must 404, exactly like a
-// completely unknown id under §12.6's single disclose-nothing rule.
-func TestInitializeFailsClosedWhenSessionOpenFails(t *testing.T) {
+// TestInitializeIsRejectedWhenSessionOpenFails: a session the registry refuses
+// (the max_sessions_total cap) must reach the client as an initialize error that
+// says why, and must leave nothing behind in the SDK or the identity store.
+func TestInitializeIsRejectedWhenSessionOpenFails(t *testing.T) {
 	clk := fakeclock.New(time.Unix(1_700_000_000, 0))
-	hs, sess, _ := newTestServer(t, clk, time.Hour)
-	sess.OpenErr = fmt.Errorf("session cap exceeded")
+	hs, sess, srv := newTestServer(t, clk, time.Hour)
+	sess.OpenErr = apierr.DeniedLimit("max_sessions_total", 2, 2, "server already holds 2 sessions")
 
-	code, id := post(t, hs, testToken, "", initBody)
-	if code != http.StatusOK {
-		t.Fatalf("initialize status = %d, want 200 (the SDK already committed before onIssue saw the Open failure)", code)
+	req, err := http.NewRequest(http.MethodPost, hs.URL+"/mcp", strings.NewReader(initBody))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if id == "" {
-		t.Fatal("initialize returned no Mcp-Session-Id; the test needs one to prove it's unusable")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	resp, err := hs.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	code2, _ := post(t, hs, testToken, id, nonInitBody)
-	if code2 != http.StatusNotFound {
-		t.Fatalf("follow-up request with the failed-to-open id = %d, want 404 (fail closed: an id whose Open failed must never resolve)", code2)
+	if id := resp.Header.Get(sessionIDHeader); id != "" {
+		t.Errorf("rejected initialize issued session id %q", id)
+	}
+	_, frame, _ := strings.Cut(string(raw), "data: ")
+	var msg struct {
+		Error *struct {
+			Message string         `json:"message"`
+			Data    map[string]any `json:"data"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(frame), &msg); err != nil || msg.Error == nil {
+		t.Fatalf("initialize response is not a JSON-RPC error (%v): %s", err, raw)
+	}
+	if msg.Error.Message != "server already holds 2 sessions" || msg.Error.Data["rule"] != "max_sessions_total" {
+		t.Errorf("error = %+v, want the registry's reason and rule", msg.Error)
+	}
+	for range srv.mcp.Sessions() {
+		t.Error("the SDK still holds the rejected session")
+	}
+	if n := len(srv.identity.tokens); n != 0 {
+		t.Errorf("%d identity bindings remain for the rejected session", n)
+	}
+
+	sess.OpenErr = nil
+	id := initSession(t, hs, testToken)
+	if code, _ := post(t, hs, testToken, id, nonInitBody); code != http.StatusOK {
+		t.Errorf("request on a session admitted after the rejection = %d, want 200", code)
 	}
 }

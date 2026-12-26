@@ -33,6 +33,7 @@ func (t *ToolService) ConfigGet(_ context.Context, _ string, _ ConfigGetInput) (
 		"auth": map[string]any{
 			"bearer_token_file": p.Auth.BearerTokenFile,
 			"admin_token_file":  p.Auth.AdminTokenFile,
+			"allowed_origins":   p.Auth.AllowedOrigins,
 		},
 		"limits": map[string]any{
 			"max_uas_total":                    p.Limits.MaxUAsTotal,

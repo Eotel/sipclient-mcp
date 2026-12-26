@@ -107,12 +107,17 @@ func ReadWAV(r io.Reader) ([]int16, error) {
 // Write a safe no-op once Close has started, and Close itself is idempotent
 // (a second Close, from two racing stop paths, returns the same result rather
 // than double-patching or double-closing).
+//
+// The RX goroutine cannot act on a failed Write, so the recorder keeps the first
+// failure and Close reports it: a recording with missing audio never finalises
+// as a success.
 type WAVRecorder struct {
 	mu      sync.Mutex
 	w       io.WriteCloser
 	at      io.WriterAt
 	samples int
 	closed  bool
+	err     error // first Write failure; after Close, everything Close returned
 }
 
 // NewWAVRecorder writes the placeholder header immediately. w must also satisfy
@@ -144,11 +149,12 @@ func (rec *WAVRecorder) Write(pcm []int16) error {
 	for i, s := range pcm {
 		binary.LittleEndian.PutUint16(buf[i*2:i*2+2], uint16(s))
 	}
-	if _, err := rec.w.Write(buf); err != nil {
-		return err
+	n, err := rec.w.Write(buf)
+	rec.samples += n / 2
+	if err != nil && rec.err == nil {
+		rec.err = fmt.Errorf("wav: write audio: %w", err)
 	}
-	rec.samples += len(pcm)
-	return nil
+	return err
 }
 
 // Samples reports how many samples have been written so far.
@@ -158,24 +164,23 @@ func (rec *WAVRecorder) Samples() int {
 	return rec.samples
 }
 
-// Close patches the RIFF and data sizes at offset 0 and closes the sink.
-// Idempotent: a second call (two racing finalizers) returns the same sample
-// count and nil, doing no further I/O.
+// Close patches the RIFF and data sizes at offset 0 and closes the sink. It
+// returns the samples that reached the sink, with an error when any audio write,
+// the patch or the close failed. Idempotent: a second call (two racing
+// finalizers) returns the same result, doing no further I/O.
 func (rec *WAVRecorder) Close() (int, error) {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if rec.closed {
-		return rec.samples, nil
+		return rec.samples, rec.err
 	}
 	rec.closed = true
-	if _, err := rec.at.WriteAt(wavHeader(rec.samples*2), 0); err != nil {
-		_ = rec.w.Close()
-		return rec.samples, fmt.Errorf("wav: patch header: %w", err)
+	_, patchErr := rec.at.WriteAt(wavHeader(rec.samples*2), 0)
+	if patchErr != nil {
+		patchErr = fmt.Errorf("wav: patch header: %w", patchErr)
 	}
-	if err := rec.w.Close(); err != nil {
-		return rec.samples, err
-	}
-	return rec.samples, nil
+	rec.err = errors.Join(rec.err, patchErr, rec.w.Close())
+	return rec.samples, rec.err
 }
 
 // wavHeader builds the 44-byte canonical header for a data section of dataLen

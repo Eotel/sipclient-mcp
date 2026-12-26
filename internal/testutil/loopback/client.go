@@ -197,7 +197,12 @@ func (c *rpcClient) callTool(ctx context.Context, token, sessionID, name string,
 		return nil, respSessionID, fmt.Errorf("loopback: %s: envelope is not JSON: %w (%s)",
 			name, err, ctr.Content[0].Text)
 	}
-	if ok, _ := env["ok"].(bool); !ok {
+	ok, _ := env["ok"].(bool)
+	if ok == ctr.IsError {
+		return nil, respSessionID, fmt.Errorf("loopback: %s: isError=%v contradicts the envelope: %s",
+			name, ctr.IsError, ctr.Content[0].Text)
+	}
+	if !ok {
 		return env, respSessionID, envelopeToAPIErr(env)
 	}
 	return env, respSessionID, nil

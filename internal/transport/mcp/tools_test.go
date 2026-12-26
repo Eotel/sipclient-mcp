@@ -25,11 +25,6 @@ func extractEnvelope(t *testing.T, res *sdk.CallToolResult) map[string]any {
 	if res == nil {
 		t.Fatal("CallToolResult is nil")
 	}
-	if res.IsError {
-		t.Fatal("CallToolResult.IsError is true; §11.1/§11.2 errors are the " +
-			"ENVELOPE's ok:false, never an MCP protocol error — otherwise a denied " +
-			"becomes indistinguishable from a transport fault")
-	}
 	if len(res.Content) != 1 {
 		t.Fatalf("len(Content) = %d, want 1", len(res.Content))
 	}
@@ -40,6 +35,9 @@ func extractEnvelope(t *testing.T, res *sdk.CallToolResult) map[string]any {
 	var out map[string]any
 	if err := json.Unmarshal([]byte(txt.Text), &out); err != nil {
 		t.Fatalf("content is not JSON: %v (%s)", err, txt.Text)
+	}
+	if out["ok"] != !res.IsError {
+		t.Fatalf("IsError = %v contradicts the envelope: %s", res.IsError, txt.Text)
 	}
 	return out
 }
@@ -56,8 +54,10 @@ func TestToolAdapterEnvelopes(t *testing.T) {
 		wantCode string
 	}{
 		{"success", map[string]any{"call_handle": "call_1"}, nil, true, ""},
+		{"sip failure outcome", map[string]any{"register_code": 403}, nil, true, ""},
 		{"apierr", nil, apierr.NotFound("unknown"), false, "not_found"},
 		{"unexpected", nil, errUnexpectedForTest, false, "internal"},
+		{"unmarshalable payload", make(chan int), nil, false, "internal"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

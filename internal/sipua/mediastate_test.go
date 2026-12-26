@@ -55,7 +55,7 @@ func TestStoppedIsATerminalAbsorbingState(t *testing.T) {
 	if ml.claimOp(opPlay, nil) {
 		t.Fatal("every claim after stop must fail")
 	}
-	if ml.installRecorder(nil) {
+	if ml.installRecorder(nil, "") {
 		t.Fatal("installRecorder must refuse a stopped loop")
 	}
 }
@@ -63,13 +63,13 @@ func TestStoppedIsATerminalAbsorbingState(t *testing.T) {
 func TestTakeRecorderResolvesToExactlyOneWinner(t *testing.T) {
 	ml := newStateLoop()
 	rec := &codec.WAVRecorder{}
-	if !ml.installRecorder(rec) {
+	if !ml.installRecorder(rec, "recording.wav") {
 		t.Fatal("installRecorder")
 	}
-	if got := ml.takeRecorder(); got != rec {
+	if got, _ := ml.takeRecorder(""); got != rec {
 		t.Fatalf("first take got %v want %v", got, rec)
 	}
-	if got := ml.takeRecorder(); got != nil {
+	if got, _ := ml.takeRecorder(""); got != nil {
 		t.Fatal("the second take must observe nil — exactly one winner (§6.3)")
 	}
 }
