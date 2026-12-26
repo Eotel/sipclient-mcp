@@ -59,10 +59,8 @@ func TestAdminScopedToolsWiredAndGated(t *testing.T) {
 				tc.name, len(calls))
 		}
 
-		if isErr, text := callTool(t, hs, testToken, bearerID, tc.name, tc.args); isErr {
-			t.Fatalf("%s with the bearer token: protocol error: %s", tc.name, text)
-		} else if !strings.Contains(text, `"code":"denied"`) {
-			t.Fatalf("%s with the bearer token: want a denied envelope, got: %s", tc.name, text)
+		if isErr, text := callTool(t, hs, testToken, bearerID, tc.name, tc.args); !isErr || !strings.Contains(text, `"code":"denied"`) {
+			t.Fatalf("%s with the bearer token: want a denied envelope with isError, got isError=%v: %s", tc.name, isErr, text)
 		}
 		// The denial must never have reached the fake handler a second time.
 		if calls := tools.CallsFor(tc.name); len(calls) != 1 {
@@ -194,8 +192,8 @@ func TestAdminBindingDroppedWhenSessionDies(t *testing.T) {
 // authentication time is irrelevant -- the request is bound to what it was
 // actually authenticated against.
 //
-// Mutation (per the plan): recompute MatchesAdminToken inside onIssue
-// instead of reading adminFromContext, and this reddens, because onIssue's
+// Mutation (per the plan): recompute MatchesAdminToken inside admitSession
+// instead of reading adminFromContext, and this reddens, because admitSession's
 // independent Policy.Current() read can observe a DIFFERENT (later-rotated)
 // policy than the one bearerAuth authenticated the request against.
 func TestAdminTokenRotationRaceLeavesBindingsConsistent(t *testing.T) {

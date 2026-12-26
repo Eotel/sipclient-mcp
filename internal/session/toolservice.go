@@ -1455,16 +1455,28 @@ func (t *ToolService) MediaRecordStop(ctx context.Context, sess string, in Media
 		return nil, err
 	}
 	info, dur, err := ua.Agent().RecordStop(t.m.daemonCtx, c.DialogID(), string(c.Handle()), in.Name)
+	if info.Name != "" {
+		c.Append(t.m.clk.Now(), EventRecordStop, RecordStopDetail(info, dur, err != nil))
+	}
 	if err != nil {
 		return nil, err
 	}
-	c.Append(t.m.clk.Now(), EventRecordStop, map[string]any{
-		"name": info.Name, "duration_ms": dur, "bytes": info.Bytes, "uri": info.URI,
-	})
 	return map[string]any{
 		"name": info.Name, "duration_ms": dur, "bytes": info.Bytes, "uri": info.URI,
 		"format": map[string]any{"sample_rate": 8000, "channels": 1, "bits": 16},
 	}, nil
+}
+
+// RecordStopDetail is the detail of a record_stop event. incomplete is present
+// only on a recording with missing audio.
+func RecordStopDetail(info ArtifactInfo, durationMs int64, incomplete bool) map[string]any {
+	detail := map[string]any{
+		"name": info.Name, "duration_ms": durationMs, "bytes": info.Bytes, "uri": info.URI,
+	}
+	if incomplete {
+		detail["incomplete"] = true
+	}
+	return detail
 }
 
 // ---- §10.8 DTMF --------------------------------------------------------------

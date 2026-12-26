@@ -114,7 +114,7 @@ func TestStopFinalizesOrphanedRecorder(t *testing.T) {
 		t.Fatalf("NewWAVRecorder: %v", err)
 	}
 	_ = rec.Write(make([]int16, codec.SamplesPerFrame))
-	if !ml.installRecorder(rec) {
+	if !ml.installRecorder(rec, "recording.wav") {
 		t.Fatal("installRecorder")
 	}
 

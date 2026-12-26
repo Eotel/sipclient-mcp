@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -367,10 +368,13 @@ func TestTrueFirstRunBootstrapEndToEnd(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start daemon: %v", err)
 	}
-	defer func() {
+	// exec writes the child's output into the buffers until Wait returns, so
+	// every failure path stops the daemon before it reads them.
+	stop := sync.OnceFunc(func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-	}()
+	})
+	defer stop()
 
 	healthzURL := "http://" + ln + "/healthz"
 	deadline := time.Now().Add(5 * time.Second)
@@ -383,6 +387,7 @@ func TestTrueFirstRunBootstrapEndToEnd(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if !ready {
+		stop()
 		t.Fatalf("daemon never answered /healthz\nstdout: %s\nstderr: %s", stdout.String(), stderr.String())
 	}
 
@@ -405,6 +410,7 @@ func TestTrueFirstRunBootstrapEndToEnd(t *testing.T) {
 	}
 
 	if !httpGetReadyz("http://"+ln+"/readyz", string(bearer)) {
+		stop()
 		t.Fatalf("GET /readyz with the minted bearer token did not report ready\nstdout: %s\nstderr: %s",
 			stdout.String(), stderr.String())
 	}
