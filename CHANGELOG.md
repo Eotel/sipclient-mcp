@@ -10,6 +10,9 @@ pre-1.0: minor versions may change behavior and configuration.
 
 - A recording started while an earlier `media_record_stop` or a failed
   `media_record_start` was still finishing could become impossible to stop.
+- `media_record_stop` reported success for a recording that lost audio to a
+  failed file write. It now returns an `internal` error whose `detail` describes
+  the partial recording, and the `record_stop` event carries `incomplete: true`.
 
 ## [0.1.2] - 2026-12-06
 
