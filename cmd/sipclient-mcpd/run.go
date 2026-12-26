@@ -203,6 +203,7 @@ func run(ctx context.Context, cfg daemonConfig, stdout io.Writer, logger *slog.L
 				// fresh off the live store on every UA construction (same
 				// SIGHUP-applies-to-the-next-UA shape as Media above).
 				TLSRootCAs:            store.Current().TLSRootCAs(),
+				TLSClientCert:         store.Current().TLSClientCert(),
 				TLSInsecureSkipVerify: store.Current().TLS.InsecureSkipVerify,
 				Logger:                logger, Clock: clk,
 				// D9d/U1's socket seam. sipua binds a CONCRETE address, hands the

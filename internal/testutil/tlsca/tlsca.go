@@ -100,8 +100,8 @@ type LeafOptions struct {
 	NotYetValid bool
 }
 
-// IssueLeaf mints a leaf certificate signed by ca, ready to serve as a TLS
-// server certificate. The returned tls.Certificate's Leaf field is populated
+// IssueLeaf mints a leaf certificate signed by ca, usable as a TLS server or
+// client certificate. The returned tls.Certificate's Leaf field is populated
 // with the parsed *x509.Certificate, so a caller needing it directly (e.g.
 // to call Verify) does not have to re-parse Certificate[0].
 func (ca *CA) IssueLeaf(opts LeafOptions) (tls.Certificate, error) {
@@ -126,7 +126,7 @@ func (ca *CA) IssueLeaf(opts LeafOptions) (tls.Certificate, error) {
 		NotBefore:    notBefore,
 		NotAfter:     notAfter,
 		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		DNSNames:     opts.DNSNames,
 		IPAddresses:  opts.IPs,
 	}

@@ -22,6 +22,10 @@ pre-1.0: minor versions may change behavior and configuration.
 - Tool descriptions: `ua_destroy` no longer claims to end the MCP session, and
   `ua_create`, `media_play` and `dtmf_send` say what they wait for. `call_wait`
   is no longer described as the only blocking tool.
+- Outbound SIP over TLS now presents the certificate configured in
+  `tls.client_cert` and `tls.client_key`. The daemon checked the pair at load but
+  always presented its own self-signed certificate, so a peer that requires a
+  specific client certificate refused it.
 
 ### Security
 

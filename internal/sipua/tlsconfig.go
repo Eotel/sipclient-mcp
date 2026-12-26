@@ -28,9 +28,11 @@ import (
 // rootCAs is the resolved trust anchor for the client config: nil means "use
 // the host roots", and a non-nil pool (from policy tls.ca_bundle) REPLACES
 // the host roots rather than adding to them (owner-approved decision, §12.5
-// case 2). insecureSkipVerify is policy tls.insecure_skip_verify, client-side
+// case 2). clientCert (from policy tls.client_cert/client_key) is what the
+// client config presents to a peer that requests a certificate; nil presents
+// the self-signed one. insecureSkipVerify is policy tls.insecure_skip_verify, client-side
 // only. MinVersion pins TLS1.2 on both configs (Asterisk pins tlsv1_2).
-func newTLSConfigs(bindIP net.IP, rootCAs *x509.CertPool, insecureSkipVerify bool, log *slog.Logger) (server, client *tls.Config, err error) {
+func newTLSConfigs(bindIP net.IP, rootCAs *x509.CertPool, clientCert *tls.Certificate, insecureSkipVerify bool, log *slog.Logger) (server, client *tls.Config, err error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("tlsconfig: generate key: %w", err)
@@ -55,12 +57,13 @@ func newTLSConfigs(bindIP net.IP, rootCAs *x509.CertPool, insecureSkipVerify boo
 		MinVersion:   tls.VersionTLS12,
 	}
 
+	presented := cert
+	if clientCert != nil {
+		presented = *clientCert
+	}
 	logger := logOrDefault(log)
 	client = &tls.Config{
-		// The SAME self-signed cert, kept (Rule 19): a peer that requests a
-		// client certificate still gets one. A policy-supplied pair is P4-D05,
-		// not this module's concern.
-		Certificates:       []tls.Certificate{cert},
+		Certificates:       []tls.Certificate{presented},
 		MinVersion:         tls.VersionTLS12,
 		RootCAs:            rootCAs,
 		InsecureSkipVerify: insecureSkipVerify,

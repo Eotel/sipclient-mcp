@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -46,8 +47,9 @@ type DaemonProcess struct {
 // far-end peer UAS as its only profile-less consumer — Peer() below), starts
 // the process, and polls GET /healthz to a BOUNDED deadline — N4's
 // documented unauthenticated exemption, whose body is pinned byte-exactly to
-// "ok", so readiness is unambiguous.
-func StartDaemonProcess(t *testing.T, bin string) *DaemonProcess {
+// "ok", so readiness is unambiguous. Each policy map adds top-level sections to
+// the policy file.
+func StartDaemonProcess(t *testing.T, bin string, policy ...map[string]any) *DaemonProcess {
 	t.Helper()
 
 	// D310: allocate our own port, then release it immediately before the
@@ -75,6 +77,9 @@ func StartDaemonProcess(t *testing.T, bin string) *DaemonProcess {
 	doc := map[string]any{
 		"auth":     map[string]any{"bearer_token_file": bearerFile},
 		"artifact": map[string]any{"dir": artifactDir},
+	}
+	for _, sections := range policy {
+		maps.Copy(doc, sections)
 	}
 	b, err := yaml.Marshal(doc)
 	if err != nil {
