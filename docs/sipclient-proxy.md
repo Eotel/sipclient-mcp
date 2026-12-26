@@ -337,7 +337,9 @@ client is notified (`tools/list_changed`).
     parameters, headers, and passwords are dropped; a dial that has used `sips:`
     is not downgraded). Each target must pass the same destination check as
     `to_uri`, and a 4xx/5xx from a redirected target fails over to the next
-    pending target while budget remains.
+    pending target while budget remains. Credentials computed for the previous
+    target are dropped, and a challenge from the new one goes through the same
+    guard.
   - A digest response still lets whoever issued a challenge guess a weak password
     offline. When real accounts are configured, have the daemon operator set the
     daemon's `destinations.allow` policy (admin-scoped `config_set`) to the
