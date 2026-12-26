@@ -8,6 +8,11 @@ pre-1.0: minor versions may change behavior and configuration.
 
 ### Fixed
 
+- A recording started while an earlier `media_record_stop` or a failed
+  `media_record_start` was still finishing could become impossible to stop.
+- `media_record_stop` reported success for a recording that lost audio to a
+  failed file write. It now returns an `internal` error whose `detail` describes
+  the partial recording, and the `record_stop` event carries `incomplete: true`.
 - A failed tool call (`ok:false`) now also sets `isError: true` on the MCP
   result. The JSON payload is unchanged, and a SIP failure that is a call outcome
   still returns `ok:true` without the flag.
