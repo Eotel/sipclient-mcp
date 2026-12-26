@@ -6,6 +6,23 @@ pre-1.0: minor versions may change behavior and configuration.
 
 ## [Unreleased]
 
+### Fixed
+
+- A recording started while an earlier `media_record_stop` or a failed
+  `media_record_start` was still finishing could become impossible to stop.
+- `media_record_stop` reported success for a recording that lost audio to a
+  failed file write. It now returns an `internal` error whose `detail` describes
+  the partial recording, and the `record_stop` event carries `incomplete: true`.
+- A failed tool call (`ok:false`) now also sets `isError: true` on the MCP
+  result. The JSON payload is unchanged, and a SIP failure that is a call outcome
+  still returns `ok:true` without the flag.
+- A client over `limits.max_sessions_total` now gets an `initialize` error that
+  names the limit. The daemon used to answer with a success and a session id
+  that returned 404 on every later request.
+- Tool descriptions: `ua_destroy` no longer claims to end the MCP session, and
+  `ua_create`, `media_play` and `dtmf_send` say what they wait for. `call_wait`
+  is no longer described as the only blocking tool.
+
 ### Security
 
 - `/mcp` now answers 403 to a request whose `Origin` header is not listed in the

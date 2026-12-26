@@ -122,11 +122,11 @@ func (s *identityStore) forget(id string) {
 
 // sweep drops every bound id for which alive reports false. It exists to
 // close D214: the only growth site for s.tokens is bind, called once per
-// issued id from sessionIDMiddleware's onIssue — so sweeping at that same
-// call site, immediately before bind, makes the growth self-limiting. The
-// bound is session.Manager's existing session_resume_window, already
-// enforced by JanitorSweep: an id becomes not-alive once its session record
-// is empty and past that window, and the next initialize's sweep reclaims it.
+// issued id from admitSession — so sweeping at that same call site,
+// immediately before bind, makes the growth self-limiting. The bound is
+// session.Manager's existing session_resume_window, already enforced by
+// JanitorSweep: an id becomes not-alive once its session record is empty and
+// past that window, and the next initialize's sweep reclaims it.
 // No goroutine, no policy key, no shutdown coordination — the operation that
 // grows the map is the operation that cleans it.
 func (s *identityStore) sweep(alive func(string) bool) {

@@ -57,13 +57,13 @@ func TestIdentityStoreBinding(t *testing.T) {
 
 // TestIdentityStoreSweepsDeadIDsAtBind is D214/D265's required non-vacuous
 // test: bind is the only growth site for identityStore.tokens, so sweeping
-// at that same call site (sessionIDMiddleware's onIssue, immediately before
+// at that same call site (admitSession, immediately before
 // bind) must keep the map from growing without bound once the ids it holds
 // are no longer alive.
 //
 // It drives the REAL /mcp HTTP path — 200 initialize calls on one valid
 // bearer token, none of them followed up — rather than calling sweep
-// directly, so the test also proves onIssue actually calls it. Each
+// directly, so the test also proves admitSession actually calls it. Each
 // initialize opens an EMPTY session record (fakes.Sessions models §12.6:
 // emptySince is stamped at Open and never refreshed by a bare initialize),
 // so once the clock passes the resume window every one of those 200 ids is
@@ -99,7 +99,7 @@ func TestIdentityStoreSweepsDeadIDsAtBind(t *testing.T) {
 	srv.identity.mu.RUnlock()
 	if after >= n {
 		t.Fatalf("bound ids after the resume window and one more initialize = %d, want < %d "+
-			"(D214: the sweep at onIssue must reclaim ids for sessions no longer alive)", after, n)
+			"(D214: the sweep at admitSession must reclaim ids for sessions no longer alive)", after, n)
 	}
 }
 
@@ -152,9 +152,9 @@ func (b *barrierSessions) Open(ctx context.Context, id string) error {
 // detection rate was 0% at GOMAXPROCS=1 against known-broken code, no matter
 // how many goroutines or how many -count reps) with a deterministic barrier.
 // Goroutine A's initialize is parked, by barrierSessions, inside
-// Sessions.Open — exactly the point at which onIssue's sweep/Open/bind
+// Sessions.Open — exactly the point at which admitSession's sweep/Open/bind
 // ordering matters — until goroutine B's ENTIRE initialize, including its
-// own onIssue sweep, has run to completion:
+// own admitSession sweep, has run to completion:
 //
 //   - correct ordering (sweep -> Open -> bind): A is parked before it has
 //     bound anything, so B's sweep sees no trace of A; A binds on release

@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"sync/atomic"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/sanntsu-corporation/sipclient-mcp/internal/apierr"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/clock"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/metrics"
 	"github.com/sanntsu-corporation/sipclient-mcp/internal/policy"
@@ -103,6 +105,7 @@ func NewServer(cfg Config) (*Server, error) {
 			Instructions: serverInstructions,
 		},
 	)
+	s.mcp.AddReceivingMiddleware(s.admitSession)
 	// Registration reads s.cfg.Tools (Task 18 supplies the body).
 	s.registerTools()
 	return s, nil
@@ -411,85 +414,99 @@ func (s *Server) sessionIDMiddleware(next http.Handler) http.Handler {
 			s.cfg.Sessions.Seen(id)
 		}
 
-		next.ServeHTTP(&issueRecorder{
-			ResponseWriter: w,
-			ctx:            r.Context(),
-			onIssue: func(ctx context.Context, newID string) {
-				// D214/D265: sweep every bound id no longer alive BEFORE
-				// binding the new one. bind is the only growth site for
-				// s.identity's map, so sweeping at this same call site makes
-				// the growth self-limiting; the bound is session.Manager's
-				// existing session_resume_window, already enforced by
-				// JanitorSweep.
-				s.identity.sweep(s.cfg.Sessions.Alive)
-				// D272: open the session record BEFORE binding, not after.
-				// bind-before-Open put newID in identity.tokens while it was
-				// still absent from Sessions (Alive(newID) == false), so a
-				// concurrent initialize's sweep in that window deleted the
-				// brand-new binding — a live session destroyed by the very
-				// mechanism meant to reap dead ones. Opening first means an id
-				// only ever enters tokens once its record exists, so sweep can
-				// never observe a bound-but-not-yet-alive id. The reverse
-				// window (alive but unbound) is harmless: the client has not
-				// received newID yet, so nothing can present it.
-				//
-				// Fail closed on Open error: skip the bind too. A record that
-				// failed to open never satisfies Alive, so resolve() would
-				// 404 the id regardless (§12.6) — but leaving it bound would
-				// break the invariant this fix exists to establish, that
-				// every id in tokens has, or once had, a real session record.
-				if err := s.cfg.Sessions.Open(ctx, newID); err != nil {
-					s.cfg.Log.Error("session open failed", "session", newID, "err", err)
-					return
-				}
-				// Bind AT ISSUE to the bearer token presented on THIS
-				// initialize (§12.6), and to whether that SAME presented
-				// token was the admin token (§2.4b) -- read back from the
-				// context bearerAuth already decided it in, NOT
-				// recomputed: a second Policy.Current().MatchesAdminToken
-				// call here would race a concurrent admin_token_rotate and
-				// could bind a genuine admin initialize to admin=false.
-				s.identity.bind(newID, token, adminFromContext(ctx))
-			},
-		}, r)
+		next.ServeHTTP(&sessionHeaderFilter{ResponseWriter: w, alive: s.cfg.Sessions.Alive}, r)
 	})
 }
 
-// issueRecorder observes the outgoing Mcp-Session-Id response header so the
-// server learns the id the SDK issued, at the moment it is issued, with the
-// initialize's bearer token still in hand. ctx is the request's context,
-// carried explicitly rather than closed over, so onIssue's context flows
-// through a parameter like every other call in this package.
-type issueRecorder struct {
-	http.ResponseWriter
-	ctx     context.Context
-	onIssue func(ctx context.Context, id string)
-	done    bool
+// admitSession opens and binds the logical session an initialize creates, before
+// the SDK answers it. It runs inside the SDK's own initialize handling so that a
+// refusal is the initialize's JSON-RPC error, and so that the SDK discards its
+// half of the session: it closes any session whose initialize did not succeed.
+//
+// The order is sweep, open, bind:
+//
+//   - D214/D265: bind is the only growth site for s.identity's map, so sweeping
+//     dead ids here makes the growth self-limiting; the bound is
+//     session.Manager's session_resume_window, enforced by JanitorSweep.
+//   - D272: an id enters s.identity only once its record exists, so a concurrent
+//     initialize's sweep can never delete a binding that is not yet alive. The
+//     reverse window (alive but unbound) is harmless: the client has not
+//     received the id yet, so nothing can present it.
+//
+// The binding takes the bearer token presented on THIS initialize (§12.6) and
+// whether it was the admin token (§2.4b), both read back from the context
+// bearerAuth decided them in. Asking Policy.Current() again would race a
+// concurrent admin_token_rotate and could bind a genuine admin initialize to
+// admin=false.
+func (s *Server) admitSession(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		if method != "initialize" {
+			return next(ctx, method, req)
+		}
+		id := req.GetSession().ID()
+		s.identity.sweep(s.cfg.Sessions.Alive)
+		if err := s.cfg.Sessions.Open(ctx, id); err != nil {
+			s.cfg.Log.Error("session open failed", "session", id, "err", err)
+			return nil, s.initializeError(err)
+		}
+		s.identity.bind(id, tokenFromContext(ctx), adminFromContext(ctx))
+		return next(ctx, method, req)
+	}
 }
 
-func (w *issueRecorder) capture() {
+// codeSessionRefused is the JSON-RPC code of an initialize the session registry
+// refused, from the range JSON-RPC 2.0 reserves for implementation-defined
+// server errors.
+const codeSessionRefused = -32000
+
+// initializeError renders a refused initialize. Its data is the §11.2 envelope a
+// tool would have returned for the same error, so the code, rule and limits reach
+// the client in the shape it already knows.
+func (s *Server) initializeError(err error) error {
+	message := "the server could not open a session"
+	var ae *apierr.Error
+	if errors.As(err, &ae) {
+		message = ae.Message
+	}
+	data, merr := marshalEnvelope(nil, err, s.correlationID, s.cfg.Log)
+	if merr != nil {
+		data = nil
+	}
+	return &jsonrpc.Error{Code: codeSessionRefused, Message: message, Data: data}
+}
+
+// sessionHeaderFilter drops the Mcp-Session-Id response header when it names a
+// session admitSession refused. The SDK sets that header on every initialize
+// response, before it knows whether the initialize succeeds.
+type sessionHeaderFilter struct {
+	http.ResponseWriter
+	alive func(id string) bool
+	done  bool
+}
+
+func (w *sessionHeaderFilter) filter() {
 	if w.done {
 		return
 	}
 	w.done = true
-	if id := w.Header().Get(sessionIDHeader); id != "" {
-		w.onIssue(w.ctx, id)
+	if id := w.Header().Get(sessionIDHeader); id != "" && !w.alive(id) {
+		w.Header().Del(sessionIDHeader)
 	}
 }
 
-func (w *issueRecorder) WriteHeader(code int) {
-	w.capture()
+func (w *sessionHeaderFilter) WriteHeader(code int) {
+	w.filter()
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func (w *issueRecorder) Write(b []byte) (int, error) {
-	w.capture()
+func (w *sessionHeaderFilter) Write(b []byte) (int, error) {
+	w.filter()
 	return w.ResponseWriter.Write(b)
 }
 
 // Flush keeps streamable HTTP's SSE responses flushable through the wrapper.
-func (w *issueRecorder) Flush() {
-	w.capture()
+func (w *sessionHeaderFilter) Flush() {
+	w.filter()
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}

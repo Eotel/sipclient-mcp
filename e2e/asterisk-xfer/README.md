@@ -145,7 +145,7 @@ The health check must list the udp/tcp transports on `:5080` and tls on
   5. Verdict. A retry that ends `success:true` is a PASS, whatever the `id` answer. If the retry instead ends `"no final NOTIFY before the transfer outcome deadline"` while the pcap shows a `200 OK` sipfrag NOTIFY for it, read the daemon log's `refer NOTIFY on a live dialog matched no in-flight transfer` Warn line and its `why`:
      - `why` names an earlier subscription that may still be live, the retry's NOTIFYs carry no `id`, and the first attempt was shape (b) **without** `terminated`: D13 behaved as designed on a non-compliant final NOTIFY (RFC 3515 §2.4.7). Report it to the owner as an interop limitation, not a code defect.
      - Any other `why` (From-tag, id mismatch), or a shape-(a) first attempt: **blocking finding**.
-  6. Clean up: `ua_destroy {"ua":"<UA-A>"}`. This also ends the MCP session.
+  6. Clean up: `ua_destroy {"ua":"<UA-A>"}`. The MCP session stays usable.
 
 If any scenario fails, capture Asterisk's own view (`pjsip set logger on`,
 re-run, `docker logs e2e-asterisk-xfer --since 5m`) as supporting context
