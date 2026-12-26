@@ -156,6 +156,7 @@ type mediaState struct {
 	src     codec.AudioSource  // active TX source
 	prior   codec.AudioSource  // restored when op returns to opNone
 	rec     *codec.WAVRecorder // RX tap, non-nil iff a recording is installed
+	recName string             // rec's artifact name, "" iff rec is nil
 	stopped bool
 
 	// rtpEvent is the RFC 2833/4733 telephone-event sender, and it is
@@ -272,13 +273,13 @@ func (ml *mediaLoop) currentSrc() codec.AudioSource {
 // clears the tap — and orphans (without finalizing) any recorder already
 // installed. No current caller passes nil here; that is caller discipline,
 // not something this method enforces.
-func (ml *mediaLoop) installRecorder(rec *codec.WAVRecorder) bool {
+func (ml *mediaLoop) installRecorder(rec *codec.WAVRecorder, name string) bool {
 	ml.st.mu.Lock()
 	defer ml.st.mu.Unlock()
 	if ml.st.stopped {
 		return false
 	}
-	ml.st.rec = rec
+	ml.st.rec, ml.st.recName = rec, name
 	return true
 }
 
@@ -286,12 +287,20 @@ func (ml *mediaLoop) installRecorder(rec *codec.WAVRecorder) bool {
 // load-bearing: two concurrent RecordStops (or a RecordStop racing stop()'s
 // teardown finalize) must resolve to EXACTLY ONE WINNER (§6.3). The loser
 // observes nil and returns precondition_failed.
-func (ml *mediaLoop) takeRecorder() *codec.WAVRecorder {
+//
+// name selects the recording to claim; "" claims whichever is active. The name
+// is checked and cleared with the recorder, so a stop can only ever claim the
+// recording it reports. On a mismatch nothing is claimed: the recorder is nil
+// and the active recording's name is returned.
+func (ml *mediaLoop) takeRecorder(name string) (*codec.WAVRecorder, string) {
 	ml.st.mu.Lock()
 	defer ml.st.mu.Unlock()
-	rec := ml.st.rec
-	ml.st.rec = nil
-	return rec
+	rec, active := ml.st.rec, ml.st.recName
+	if name != "" && name != active {
+		return nil, active
+	}
+	ml.st.rec, ml.st.recName = nil, ""
+	return rec, active
 }
 
 // recorder is runRX's per-frame read of the tap.
@@ -363,7 +372,7 @@ func (ml *mediaLoop) markStopped() *codec.WAVRecorder {
 	defer ml.st.mu.Unlock()
 	ml.st.stopped = true
 	rec := ml.st.rec
-	ml.st.rec = nil
+	ml.st.rec, ml.st.recName = nil, ""
 	return rec
 }
 
@@ -457,7 +466,9 @@ func (ml *mediaLoop) stop() {
 		// discrete tool or plan-driven) is finalized here rather than left with
 		// a corrupt placeholder header.
 		if rec != nil {
-			_, _ = rec.Close()
+			if _, err := rec.Close(); err != nil {
+				ml.logger.Warn("recording left incomplete at call end", "dialog", ml.dialogID, "err", err)
+			}
 		}
 	})
 }
@@ -920,7 +931,8 @@ func (ml *mediaLoop) handleInbound(wire []byte, src *net.UDPAddr, started *bool,
 	}
 	// W5 media_record tap: if a recorder is installed, write the decoded PCM
 	// before it is placed in the jitter buffer and (eventually) discarded. The
-	// pointer is loaded per frame; RecordStop clears it (Store(nil)).
+	// pointer is loaded per frame; RecordStop clears it (Store(nil)). A failed
+	// write is kept by the recorder and reported when it is closed.
 	if r := ml.recorder(); r != nil {
 		_ = r.Write(pcm)
 	}

@@ -122,8 +122,9 @@ reaches anything under `internal/testutil`.
 
 ## MCP tool surface
 
-All tools take and return JSON, and every result carries `ok`. Failures use a
-small closed set of error codes (for example `invalid_argument`, `not_found`,
+All tools take and return JSON, and every result carries `ok`. A failure
+(`ok:false`) also sets the MCP result's `isError` flag. Failures use a small
+closed set of error codes (for example `invalid_argument`, `not_found`,
 `gone`, `denied`, `precondition_failed`, `resource_limit`, `not_supported`,
 `tls_failure`). A SIP failure of the call itself (a 486, a 404) is a *result* the
 agent can inspect, not a tool error.
