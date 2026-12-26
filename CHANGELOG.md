@@ -16,6 +16,9 @@ pre-1.0: minor versions may change behavior and configuration.
 - A failed tool call (`ok:false`) now also sets `isError: true` on the MCP
   result. The JSON payload is unchanged, and a SIP failure that is a call outcome
   still returns `ok:true` without the flag.
+- A client over `limits.max_sessions_total` now gets an `initialize` error that
+  names the limit. The daemon used to answer with a success and a session id
+  that returned 404 on every later request.
 
 ## [0.1.2] - 2026-12-06
 
