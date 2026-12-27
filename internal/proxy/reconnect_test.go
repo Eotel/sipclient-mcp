@@ -606,7 +606,8 @@ func TestStalledLevelOperationsAreBounded(t *testing.T) {
 // notifications/cancelled was delivered, and the re-open gave up instead; the
 // give-up itself is pinned by TestLockLevelGivesUp.) A 503 marks the session lost
 // without breaking its connection, so the stalled setLevel on it keeps the lock
-// (a 404 would fail it at once).
+// (a 404 would fail it at once). The re-open starts well after the setLevel, so
+// that its deadline cannot expire before the holder has released the lock.
 func TestReopenWaitsOnlyAsLongAsAStalledLevelChangeHoldsTheLock(t *testing.T) {
 	stub := newStub(t, "stub-token", nil)
 	var sets atomic.Int32
@@ -633,6 +634,7 @@ func TestReopenWaitsOnlyAsLongAsAStalledLevelChangeHoldsTheLock(t *testing.T) {
 	if res := h.call(t, "noargs", ""); !res.IsError {
 		t.Fatalf("premise: the 503 marks the session lost: %q", text(res))
 	}
+	time.Sleep(100 * time.Millisecond)
 	start := time.Now()
 	res := h.call(t, "noargs", "") // re-opens: waits for the lock, which the stalled holder frees at its 300 ms deadline
 	if out := text(res); res.IsError || out != "ok" {
