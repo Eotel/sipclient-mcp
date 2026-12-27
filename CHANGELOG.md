@@ -32,6 +32,9 @@ pre-1.0: minor versions may change behavior and configuration.
 - `/mcp` now answers 403 to a request whose `Origin` header is not listed in the
   new policy key `auth.allowed_origins` (default: empty). Clients that send no
   `Origin` header, as native MCP clients do, are unaffected.
+- Release archives are built with Go 1.27.5, which fixes GO-2026-7038,
+  GO-2026-7049, GO-2026-7051 and GO-2026-7052 in the standard library. If you
+  build from source with Go 1.27, use 1.27.5 or newer.
 
 ## [0.1.2] - 2026-12-06
 
